@@ -30,9 +30,10 @@ RUN curl -s https://deb.frrouting.org/frr/keys.gpg \
 
 # FRR configuration
 COPY config/frr/daemons      /etc/frr/daemons
-COPY config/frr/frr.conf     /etc/frr/frr.conf
+# frr.conf is a template: entrypoint.sh fills in <<OSPF_KEY>> at start-up
+COPY config/frr/frr.conf     /etc/frr/frr.conf.tmpl
 COPY config/frr/vtysh.conf   /etc/frr/vtysh.conf
-RUN chown -R frr:frr /etc/frr/ && chmod 640 /etc/frr/frr.conf
+RUN chown -R frr:frr /etc/frr/ && chmod 640 /etc/frr/frr.conf.tmpl
 
 # DHCP configuration
 COPY config/dhcpd.conf /etc/dhcp/dhcpd.conf

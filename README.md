@@ -100,7 +100,7 @@ The `t2r_trunk` subnet only addresses the parent interfaces. The real link to Sn
 - Gi2.224 peers with fw01 over OSPFv2 area 0 and PIM-SM. Loopback239 is the anycast RP for local multicast, and Loopback0 is the BSR and the source for management traffic.
 
 ### netops01 - monitor (`netops/`)
-Mounts the Docker socket and runs `monitor.py` once `STARTUP_WAIT` has passed (15 s by default), then every `MONITOR_INTERVAL` seconds (60 s by default). One failed section doesn't stop the rest of the report. Each report covers:
+Mounts the Docker socket and runs `monitor.py` once `STARTUP_WAIT` has passed (45 s by default, enough for OSPFv3 and DHCP to converge), then every `MONITOR_INTERVAL` seconds (60 s by default). One failed section doesn't stop the rest of the report. Each report covers:
 
 1. Ping checks to fw01 and rt01 over the management network
 2. OSPFv3 neighbors (rt01 and fw01), routes and the `ospf0` interface
@@ -124,7 +124,7 @@ Every report ends with a PASS/FAIL summary table. `--once` exits with the number
 
 ```bash
 cd Virtual_Docker_Network
-cp .env.example .env        # if you keep keys in .env (see Secrets)
+cp .env.example .env        # then set OSPF_KEY (see Secrets)
 docker compose up -d --build
 ```
 
@@ -194,7 +194,11 @@ docker exec netops01 python3 /monitor.py --once
 
 ## Secrets
 
-Keep real keys (OSPF MD5, RADIUS, SNMPv3, local passwords) out of git. `frr.conf` and the Cisco config use `<<PLACEHOLDER>>` values. Fill them in at deploy time, for example by having `entrypoint.sh` run `sed` with values from a `.env` file loaded through `env_file:`. `.gitignore` already excludes `.env`, `*.key`, `*.pem`, `secrets/` and VM images, and allows `.env.example`.
+Keep real keys (OSPF MD5, RADIUS, SNMPv3, local passwords) out of git. `frr.conf` and the Cisco config use `<<PLACEHOLDER>>` values.
+
+For fw01 this is automated: the image stores `frr.conf` as a template (`/etc/frr/frr.conf.tmpl`), and on every start `entrypoint.sh` replaces `<<OSPF_KEY>>` with the `OSPF_KEY` value that Compose reads from `.env` (`cp .env.example .env`, then edit). The key must be 1-16 characters with no spaces. After changing it, run `docker compose up -d firewall` to apply. The Cisco config's placeholders still have to be filled in by hand.
+
+`.gitignore` already excludes `.env`, `*.key`, `*.pem`, `secrets/` and VM images, and allows `.env.example`.
 
 ## Project layout
 
@@ -211,8 +215,8 @@ Virtual_Docker_Network/
 |   `-- scripts/entrypoint.sh   # Interfaces, SVIs, t2r VLAN, iptables, DHCP, FRR
 |-- router/
 |   |-- Dockerfile              # Ubuntu 22.04 + FRR
-|   |-- config/frr/             # daemons, frr.conf, vtysh.conf
-|   |   `-- SnakeT2R.conf       # IOS-XE config for the optional Cisco router
+|   |-- config/frr/             # daemons, frr.conf (rt01 OSPFv3), vtysh.conf
+|   |   `-- SnakeT2R.conf       # IOS-XE config for the optional Cisco router (reference only)
 |   `-- scripts/entrypoint.sh   # Interfaces, default route, FRR
 `-- netops/
     |-- Dockerfile              # Ubuntu 22.04 + nmap, tcpdump, Python
@@ -229,4 +233,5 @@ Virtual_Docker_Network/
 - `netops01` has access to the host's Docker socket, which effectively gives it root on the host. Mounting the socket `:ro` would not change that. Keep this lab off shared or production machines.
 - netops01 doesn't include the Docker CLI. Run `docker` commands from the host, or add `docker.io` to `netops/Dockerfile` if you want it inside the container.
 - Dropped packets are logged with the `[FW DROPPED]` prefix to the kernel log, which on Docker usually means the host's `dmesg`.
-- Until SnakeT2R is running, the five SnakeT2R checks in the netops report show FAIL. That's expected.
+- Until SnakeT2R is running, four SnakeT2R checks in the netops report show FAIL (ping 192.168.1.113, OSPFv2 adjacency, route to Lo0, PIM neighbor), so `--once` exits with 4. That's expected; the `t2r` interface check still passes.
+- If `OSPF_KEY` isn't set, fw01 logs a warning and uses a lab default key. Set it in `.env` before connecting a real SnakeT2R.

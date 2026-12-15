@@ -5,7 +5,7 @@
 log() { echo "[netops01] $(date '+%H:%M:%S') $*"; }
 
 INTERVAL="${MONITOR_INTERVAL:-60}"
-STARTUP_WAIT="${STARTUP_WAIT:-15}"
+STARTUP_WAIT="${STARTUP_WAIT:-45}"
 
 log "Network Operations Manager starting..."
 log "Waiting ${STARTUP_WAIT} s for fw01 and rt01 to initialise..."

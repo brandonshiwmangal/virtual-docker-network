@@ -77,7 +77,8 @@ if ip link show vlan20 &>/dev/null && ! ip link show vlan20.20 &>/dev/null; then
 fi
 
 # FIX: ---- 4b. Link to SnakeT2R (interface name "t2r" either way) ----
-if rename_by_ip "${T2R_IP%/*}" "t2r" 2>/dev/null; then
+# (quiet probe: the untagged case is the exception, so no warning when it's absent)
+if rename_by_ip "${T2R_IP%/*}" "t2r" >/dev/null 2>&1; then
     log "t2r: untagged link, address came from Docker"
 elif rename_by_ip "$T2R_PARENT_IP" "t2r-trunk"; then
     if ! ip link show t2r &>/dev/null; then
@@ -153,6 +154,20 @@ mkdir -p /var/lib/dhcp && touch /var/lib/dhcp/dhcpd.leases
 # ---- 8. FRR - OSPFv3 + OSPFv2 + PIM -----------------------------
 log "Starting FRR (OSPFv3, OSPFv2, PIM; router-id 2.2.2.2)..."
 mkdir -p /var/log/frr && chown frr:frr /var/log/frr 2>/dev/null || true   # FIX: log file target
+
+# Render frr.conf from the template with the OSPF MD5 key (from .env via compose).
+# FRR/IOS MD5 keys are 1-16 characters with no spaces.
+OSPF_KEY="${OSPF_KEY:-}"
+if [ -z "$OSPF_KEY" ]; then
+    log "WARNING: OSPF_KEY not set (copy .env.example to .env) - using lab default"
+    OSPF_KEY="vdn-lab-key"
+fi
+if [ "${#OSPF_KEY}" -gt 16 ] || [[ "$OSPF_KEY" =~ [[:space:]\|\&\\] ]]; then
+    log "ERROR: OSPF_KEY must be 1-16 characters without spaces, '|', '&' or '\\'"
+    exit 1
+fi
+sed "s|<<OSPF_KEY>>|${OSPF_KEY}|g" /etc/frr/frr.conf.tmpl > /etc/frr/frr.conf
+chown frr:frr /etc/frr/frr.conf && chmod 640 /etc/frr/frr.conf
 /usr/lib/frr/frrinit.sh start
 sleep 3
 
