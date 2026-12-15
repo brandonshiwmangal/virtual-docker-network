@@ -15,8 +15,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-# FIX: import separately - tabulate missing used to hide a working docker SDK,
-#      and the connectivity fallback needed tabulate anyway.
+# Imported separately so a missing tabulate doesn't disable the docker SDK.
 try:
     import docker
 except ImportError:
@@ -36,7 +35,7 @@ MGMT_HOSTS = {
     "rt01 (Router)":   "172.20.0.3",
 }
 
-# FIX: SnakeT2R is not on a network netops01 can route to, so test it from fw01
+# SnakeT2R is not on a network netops01 can route to, so it is tested from fw01
 T2R_ROUTER_IP = "192.168.1.113"
 T2R_ROUTER_LO = "192.168.1.124"
 
@@ -73,8 +72,7 @@ def run(cmd, timeout=10):
 
 def docker_exec(client, container_name, cmd):
     """Run a command inside a container. Returns (output, exit_code).
-    FIX: stderr and the exit code used to be thrown away, so failures
-    showed up as empty output."""
+    stderr is appended on failure so errors are visible in the report."""
     try:
         c = client.containers.get(container_name)
         if c.status != "running":
@@ -109,7 +107,6 @@ def check_connectivity():
                 if ("rtt" in line or "round-trip" in line) and "/" in line:
                     rtt = f"avg {line.split('/')[4]} ms"
                     break
-        # FIX: ASCII status instead of check/cross glyphs
         rows.append([name, ip, "UP" if rc == 0 else "DOWN", rtt])
         record(f"ping {name}", rc == 0, ip)
     print(tabulate(rows, headers=["Host", "IP", "Status", "RTT"], tablefmt="simple"))
@@ -175,8 +172,7 @@ LEASE_RE = re.compile(r"lease\s+(\S+)\s*\{(.*?)\}", re.S)
 
 
 def parse_leases(text):
-    """FIX: dhcpd.leases is an append-only log - the last block per IP wins.
-    The old code printed the whole file, expired and duplicate entries included."""
+    """dhcpd.leases is an append-only log - the last block per IP wins."""
     latest = {}
     for ip, body in LEASE_RE.findall(text):
         def field(pattern):
@@ -195,7 +191,6 @@ def parse_leases(text):
 def check_dhcp(client):
     hdr("4. DHCP SERVER  (fw01)")
 
-    # FIX: "pgrep dhcpd && echo RUNNING" printed the PID and the word together
     _, rc = docker_exec(client, "fw01",
                         ["sh", "-c", "kill -0 $(cat /run/dhcpd.pid 2>/dev/null) 2>/dev/null"])
     print(f"  dhcpd process : {'RUNNING' if rc == 0 else 'STOPPED'}")
@@ -222,8 +217,7 @@ def check_dhcp(client):
 def check_firewall(client):
     hdr("5. FIREWALL RULES  (fw01 iptables)")
 
-    # FIX: INPUT added - that is where the OSPF/PIM rules for t2r live.
-    #      -v adds packet counters so you can see which rules actually hit.
+    # INPUT holds the OSPF/PIM rules for t2r; -v adds packet counters.
     for chain in ("INPUT", "FORWARD"):
         out, _ = docker_exec(client, "fw01", ["iptables", "-L", chain, "-n", "-v", "--line-numbers"])
         print(f"\n  [{chain}]")
@@ -238,8 +232,6 @@ def check_firewall(client):
 def check_svis(client):
     hdr("6. SWITCHED VIRTUAL INTERFACES  (fw01)")
 
-    # FIX: the old substring match on "ip addr show" returned header and inet
-    #      lines mixed together, with duplicates.
     out, _ = docker_exec(client, "fw01", ["ip", "-br", "addr", "show"])
     svis = [l for l in out.splitlines() if l.split() and l.split()[0].split("@")[0] in
             ("vlan10", "vlan20", "vlan10.10", "vlan20.20")]
@@ -249,7 +241,7 @@ def check_svis(client):
     else:
         print("  (no SVI interfaces detected)")
 
-    # FIX: the IP lives on vlan10/vlan20; the .10/.20 tagged SVIs have none
+    # The IP lives on vlan10/vlan20; the .10/.20 tagged SVIs have none
     print("\n  SVI mapping:")
     print("    vlan10  (10.10.10.1/24)  + tagged SVI vlan10.10 -> VLAN 10 (LAN)")
     print("    vlan20  (10.10.20.1/24)  + tagged SVI vlan20.20 -> VLAN 20 (DMZ)")
@@ -286,7 +278,7 @@ def report():
     print(f"#  {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}  |  netops01 (172.20.0.10)")
     print(f"{'#' * 65}")
 
-    # FIX: connectivity runs even when the Docker SDK or socket is unavailable
+    # Connectivity runs even when the Docker SDK or socket is unavailable
     sections = [check_connectivity]
     client = None
     if docker is None:
@@ -303,7 +295,7 @@ def report():
         sections += [check_ospf6, check_t2r, check_dhcp, check_firewall,
                      check_svis, check_routes, interface_inventory]
 
-    # FIX: one failing section no longer aborts the whole report
+    # One failing section doesn't abort the whole report
     for section in sections:
         try:
             section() if section is check_connectivity else section(client)
@@ -329,7 +321,6 @@ def main():
         # exit code = number of failed checks (0 = all good), handy for scripts/CI
         sys.exit(min(report(), 125))
 
-    # FIX: --once was parsed but ignored; the loop now lives here
     while True:
         try:
             report()

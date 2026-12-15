@@ -8,13 +8,10 @@ RUN apt-get update && apt-get install -y \
     net-tools \
     tcpdump \
     iptables \
-    iptables-persistent \
     isc-dhcp-server \
     curl \
     lsb-release \
     gnupg \
-    vlan \
-    bridge-utils \
     kmod \
     && rm -rf /var/lib/apt/lists/*
 

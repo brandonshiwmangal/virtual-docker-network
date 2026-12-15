@@ -1,12 +1,11 @@
 FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
-# FIX: without this, Python buffers output and "docker logs" lags or shows nothing
+# Unbuffered so "docker logs" shows report output immediately
 ENV PYTHONUNBUFFERED=1
 
-# FIX: dropped docker.io (installs the whole Docker daemon, ~300 MB, unused -
-#      monitor.py talks to the socket through the Python SDK).
-#      Add docker.io back only if you want to run "docker" by hand in here.
+# No docker.io: monitor.py talks to the socket through the Python SDK.
+# Add docker.io only if you want to run "docker" by hand in here (~300 MB).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     iproute2 \
     iputils-ping \

@@ -6,14 +6,13 @@
 #    fw01 -- dmz_net(10.10.20.0/24)       [VLAN20 / SVI20]
 #    fw01 -- transit_net(10.10.30.0/24)   -- rt01
 #    fw01 -- ospf_backbone(10.10.40.0/24) -- rt01
-#    fw01 -- t2r_trunk(10.10.224.0/29)    -- SnakeT2R      (FIX: new)
+#    fw01 -- t2r_trunk(10.10.224.0/29)    -- SnakeT2R
 #              VLAN 224 inside: 192.168.1.112/29
 #              fw01 .114  <-- OSPFv2 area 0 MD5 + PIM -->  SnakeT2R .113
 #  OSPFv3 adjacency on ospf_backbone; IPv6 (fd00:1::/64)
 #  assigned in entrypoints. Gateways set to the top host address
 #  so containers can use .1/.2 without conflicting with Docker's
 #  bridge address.
-#  Lines marked  # FIX:  were added or changed.
 # ============================================================
 
 networks:
@@ -62,7 +61,7 @@ networks:
         - subnet: 10.10.40.0/24
           gateway: 10.10.40.254
 
-  # FIX: trunk to SnakeT2R Gi2. The Docker subnet only addresses the
+  # Trunk to SnakeT2R Gi2. The Docker subnet only addresses the
   # parent interfaces; the real link (192.168.1.112/29) rides VLAN 224
   # on top, so the Cisco config keeps "encapsulation dot1Q 224" and
   # there is no IP clash between the container and the router VM.
@@ -95,7 +94,7 @@ services:
       - NET_ADMIN
       - NET_RAW
       - SYS_ADMIN
-    environment:                          # FIX: read by entrypoint.sh step 4b
+    environment:                          # read by entrypoint.sh
       T2R_PARENT_IP: "10.10.224.2"
       T2R_VLAN: "224"
       # OSPF MD5 key for t2r; set it in .env (see .env.example).
@@ -106,8 +105,8 @@ services:
       net.ipv6.conf.all.forwarding: "1"
       net.ipv4.conf.all.send_redirects: "0"
       net.ipv4.conf.all.accept_redirects: "0"
-      net.ipv4.conf.all.rp_filter: "0"      # FIX: pimd does its own RPF check
-      net.ipv4.conf.default.rp_filter: "0"  # FIX: covers the t2r VLAN made later
+      net.ipv4.conf.all.rp_filter: "0"      # pimd does its own RPF check
+      net.ipv4.conf.default.rp_filter: "0"  # covers the t2r VLAN made later
     networks:
       mgmt_net:
         ipv4_address: 172.20.0.2
@@ -119,9 +118,9 @@ services:
         ipv4_address: 10.10.30.1
       ospf_backbone:
         ipv4_address: 10.10.40.1
-      t2r_trunk:                          # FIX: parent of the VLAN 224 link
+      t2r_trunk:                          # parent of the VLAN 224 link
         ipv4_address: 10.10.224.2
-    healthcheck:                          # FIX: lets clients wait for DHCP
+    healthcheck:                          # lets clients wait for DHCP
       test: ["CMD-SHELL", "test -s /run/dhcpd.pid && kill -0 $$(cat /run/dhcpd.pid)"]
       interval: 5s
       timeout: 3s
@@ -217,7 +216,7 @@ services:
       - NET_ADMIN
     networks:
       - lan_net
-    # FIX: wait for dhcpd, retry instead of crash-looping, drop the
+    # Wait for dhcpd, retry instead of crash-looping, drop the
     #      Docker-assigned IP/route (it points at 10.10.10.254 and
     #      bypasses fw01), and stay running so the lease renews.
     command: >

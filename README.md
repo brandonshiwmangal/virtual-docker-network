@@ -96,7 +96,7 @@ The `t2r_trunk` subnet only addresses the parent interfaces. The real link to Sn
 
 ### SnakeT2R - Cisco IOS-XE router (optional)
 - The `snaket2r` service is commented out in `docker-compose.yml`. IOS-XE can't run as a plain container, so it needs a vrnetlab-style image that wraps the C8000v/CSR1000v VM. Fill in your image name, then check which container interface your image maps to Gi2.
-- Its config is in `router/config/frr/SnakeT2R.conf`. It's IOS-XE syntax, not FRR, so it's stored there for reference only. Every value marked `<<...>>` must be filled in. The OSPF key must match `firewall/config/frr/frr.conf`.
+- Its config is in `snaket2r/SnakeT2R.conf`. It's IOS-XE syntax for pasting into the router, not used by any container build. Every value marked `<<...>>` must be filled in. `<<OSPF_KEY>>` must match `OSPF_KEY` in `.env`.
 - Gi2.224 peers with fw01 over OSPFv2 area 0 and PIM-SM. Loopback239 is the anycast RP for local multicast, and Loopback0 is the BSR and the source for management traffic.
 
 ### netops01 - monitor (`netops/`)
@@ -216,8 +216,9 @@ Virtual_Docker_Network/
 |-- router/
 |   |-- Dockerfile              # Ubuntu 22.04 + FRR
 |   |-- config/frr/             # daemons, frr.conf (rt01 OSPFv3), vtysh.conf
-|   |   `-- SnakeT2R.conf       # IOS-XE config for the optional Cisco router (reference only)
 |   `-- scripts/entrypoint.sh   # Interfaces, default route, FRR
+|-- snaket2r/
+|   `-- SnakeT2R.conf           # IOS-XE config for the optional Cisco router
 `-- netops/
     |-- Dockerfile              # Ubuntu 22.04 + nmap, tcpdump, Python
     |-- requirements.txt        # docker>=7.1.0, tabulate

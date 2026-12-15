@@ -1,11 +1,10 @@
 #!/bin/bash
-# fw01 entrypoint - corrected to peer with SnakeT2R over OSPFv2/PIM.
-# Lines marked  # FIX:  were added or changed.
+# fw01 entrypoint - interfaces, SVIs, t2r VLAN to SnakeT2R, iptables, DHCP, FRR.
 set -e
 
 log() { echo "[fw01] $(date '+%H:%M:%S') $*"; }
 
-# FIX: link to SnakeT2R Gi2.224. Two ways to wire it in Docker:
+# Link to SnakeT2R Gi2.224. Two ways to wire it in Docker:
 #   untagged - put 192.168.1.114/29 on the Docker network itself (VLAN 0)
 #   tagged   - Docker network gives the parent some other IP (T2R_PARENT_IP)
 #              and this script builds VLAN 224 on top (router uses dot1Q 224)
@@ -36,22 +35,21 @@ rename_by_ip() {
     ip link set "$newname" up
 }
 
-# FIX: "|| true" so one missing network does not kill the script under set -e
+# "|| true" so one missing network does not kill the script under set -e
 rename_by_ip "172.20.0.2"  "mgmt"    || true
 rename_by_ip "10.10.10.1"  "vlan10"  || true
 rename_by_ip "10.10.20.1"  "vlan20"  || true
 rename_by_ip "10.10.30.1"  "transit" || true
 rename_by_ip "10.10.40.1"  "ospf0"   || true
 
-# FIX: kernel routing settings. IPv4 forwarding was never enabled, so the
-#      FORWARD rules below had nothing to act on. In Docker these may need
-#      to be set in compose under "sysctls:" instead.
+# Kernel routing settings (also set in compose "sysctls:", which is what
+# works when /proc/sys is read-only).
 sysctl -w net.ipv4.ip_forward=1                 2>/dev/null || log "WARNING: set net.ipv4.ip_forward=1 in compose"
 sysctl -w net.ipv4.conf.all.rp_filter=0         2>/dev/null || true
 sysctl -w net.ipv4.conf.default.rp_filter=0     2>/dev/null || true
 
 # ---- 3. Enable IPv6 on ospf0 and assign global address -----------
-if ip link show ospf0 &>/dev/null; then          # FIX: guard under set -e
+if ip link show ospf0 &>/dev/null; then          # guard under set -e
     log "Enabling IPv6 on ospf0..."
     sysctl -w net.ipv6.conf.ospf0.disable_ipv6=0 2>/dev/null || true
     sysctl -w net.ipv6.conf.all.forwarding=1      2>/dev/null || true
@@ -76,7 +74,7 @@ if ip link show vlan20 &>/dev/null && ! ip link show vlan20.20 &>/dev/null; then
     log "SVI vlan20.20 (VLAN ID 20, DMZ) created"
 fi
 
-# FIX: ---- 4b. Link to SnakeT2R (interface name "t2r" either way) ----
+# ---- 4b. Link to SnakeT2R (interface name "t2r" either way) ----
 # (quiet probe: the untagged case is the exception, so no warning when it's absent)
 if rename_by_ip "${T2R_IP%/*}" "t2r" >/dev/null 2>&1; then
     log "t2r: untagged link, address came from Docker"
@@ -110,7 +108,7 @@ iptables -A INPUT -i vlan20 -p icmp -j ACCEPT
 iptables -A INPUT -i vlan10 -p udp --dport 67 -j ACCEPT
 iptables -A INPUT -i vlan20 -p udp --dport 67 -j ACCEPT
 iptables -A INPUT -i mgmt   -j ACCEPT
-# FIX: control plane from the router - OSPFv2 (89), PIM (103), IGMP (2), ICMP
+# Control plane from the router - OSPFv2 (89), PIM (103), IGMP (2), ICMP
 iptables -A INPUT -i t2r -s 192.168.1.112/29 -p 89  -j ACCEPT
 iptables -A INPUT -i t2r -d 224.0.0.5        -p 89  -j ACCEPT
 iptables -A INPUT -i t2r -d 224.0.0.6        -p 89  -j ACCEPT
@@ -127,18 +125,18 @@ iptables -A FORWARD -i vlan10 -o mgmt    -j ACCEPT
 iptables -A FORWARD -i vlan20 -o mgmt    -j ACCEPT
 iptables -A FORWARD -i vlan20 -o vlan10  -j DROP
 iptables -A FORWARD -i mgmt   -j ACCEPT
-# FIX: LAN/DMZ out to the router; replies come back via conntrack
+# LAN/DMZ out to the router; replies come back via conntrack
 iptables -A FORWARD -i vlan10 -o t2r -j ACCEPT
 iptables -A FORWARD -i vlan20 -o t2r -j ACCEPT
-# FIX: router Loopback0 -> mgmt services (RADIUS, NTP, TFTP, syslog, traps, NetFlow)
+# Router Loopback0 -> mgmt services (RADIUS, NTP, TFTP, syslog, traps, NetFlow)
 iptables -A FORWARD -i t2r -o mgmt -s 192.168.1.124 -p udp \
     -m multiport --dports 69,123,162,514,1812,1813,2055 -j ACCEPT
-# FIX: routed multicast in both directions (PIM does the RPF/OIL work)
+# Routed multicast in both directions (PIM does the RPF/OIL work)
 iptables -A FORWARD -i t2r -d 239.0.0.0/8 -j ACCEPT
 iptables -A FORWARD -o t2r -d 239.0.0.0/8 -j ACCEPT
 iptables -A FORWARD -j LOG --log-prefix "[FW DROPPED] " --log-level 4
 
-# NAT (unchanged - nothing is NATed toward t2r; OSPF advertises the real LANs)
+# NAT (nothing is NATed toward t2r; OSPF advertises the real LANs)
 iptables -t nat -A POSTROUTING -s 10.10.10.0/24 -o transit -j MASQUERADE
 iptables -t nat -A POSTROUTING -s 10.10.20.0/24 -o transit -j MASQUERADE
 
@@ -153,7 +151,7 @@ mkdir -p /var/lib/dhcp && touch /var/lib/dhcp/dhcpd.leases
 
 # ---- 8. FRR - OSPFv3 + OSPFv2 + PIM -----------------------------
 log "Starting FRR (OSPFv3, OSPFv2, PIM; router-id 2.2.2.2)..."
-mkdir -p /var/log/frr && chown frr:frr /var/log/frr 2>/dev/null || true   # FIX: log file target
+mkdir -p /var/log/frr && chown frr:frr /var/log/frr 2>/dev/null || true   # log file target
 
 # Render frr.conf from the template with the OSPF MD5 key (from .env via compose).
 # FRR/IOS MD5 keys are 1-16 characters with no spaces.
