@@ -71,7 +71,7 @@ The `t2r_trunk` subnet only addresses the parent interfaces. The real link to Sn
   | LAN -> transit      | allow  |
   | DMZ -> transit      | allow  |
   | LAN -> DMZ          | allow  |
-  | DMZ -> LAN          | drop   |
+  | DMZ -> LAN          | log as `[FW DROPPED]`, then drop |
   | LAN/DMZ -> mgmt     | allow  |
   | LAN/DMZ -> t2r      | allow  |
   | SnakeT2R Lo0 -> mgmt | allow UDP 69, 123, 162, 514, 1812, 1813, 2055 (TFTP, NTP, traps, syslog, RADIUS, NetFlow) |
@@ -96,11 +96,11 @@ The `t2r_trunk` subnet only addresses the parent interfaces. The real link to Sn
 
 ### SnakeT2R - Cisco IOS-XE router (optional)
 - The `snaket2r` service is commented out in `docker-compose.yml`. IOS-XE can't run as a plain container, so it needs a vrnetlab-style image that wraps the C8000v/CSR1000v VM. Fill in your image name, then check which container interface your image maps to Gi2.
-- Its config is in `snaket2r/SnakeT2R.conf`. It's IOS-XE syntax for pasting into the router, not used by any container build. Every value marked `<<...>>` must be filled in. `<<OSPF_KEY>>` must match `OSPF_KEY` in `.env`.
+- Its config is in `snaket2r/SnakeT2R.conf`. It's IOS-XE syntax for pasting into the router, not used by any container build. Every value marked `<<...>>` must be filled in. `<<OSPF_KEY>>` must match `OSPF_KEY` in `.env`. The SNMPv3 trap user (`<<SNMPV3_USER>>`, `<<SNMPV3_AUTH_KEY>>`, `<<SNMPV3_PRIV_KEY>>`) must match what your NMS expects. IOS hides SNMP users from `show running-config`, so check it with `show snmp user`.
 - Gi2.224 peers with fw01 over OSPFv2 area 0 and PIM-SM. Loopback239 is the anycast RP for local multicast, and Loopback0 is the BSR and the source for management traffic.
 
 ### netops01 - monitor (`netops/`)
-Mounts the Docker socket and runs `monitor.py` once `STARTUP_WAIT` has passed (45 s by default, enough for OSPFv3 and DHCP to converge), then every `MONITOR_INTERVAL` seconds (60 s by default). One failed section doesn't stop the rest of the report. Each report covers:
+Routes 10.10.0.0/16 and 192.168.1.112/28 via fw01 (`172.20.0.2`, override with `FW_MGMT_IP`) so management traffic to the zones goes through the firewall instead of the Docker gateway. Mounts the Docker socket and runs `monitor.py` once `STARTUP_WAIT` has passed (45 s by default, enough for OSPFv3 and DHCP to converge), then every `MONITOR_INTERVAL` seconds (60 s by default). One failed section doesn't stop the rest of the report. Each report covers:
 
 1. Ping checks to fw01 and rt01 over the management network
 2. OSPFv3 neighbors (rt01 and fw01), routes and the `ospf0` interface

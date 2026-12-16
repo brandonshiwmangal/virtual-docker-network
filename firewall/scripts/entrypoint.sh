@@ -123,6 +123,8 @@ iptables -A FORWARD -i vlan20 -o transit -j ACCEPT
 iptables -A FORWARD -i vlan10 -o vlan20  -j ACCEPT
 iptables -A FORWARD -i vlan10 -o mgmt    -j ACCEPT
 iptables -A FORWARD -i vlan20 -o mgmt    -j ACCEPT
+# Log before dropping, so blocked DMZ -> LAN shows up like every other drop
+iptables -A FORWARD -i vlan20 -o vlan10  -j LOG --log-prefix "[FW DROPPED] " --log-level 4
 iptables -A FORWARD -i vlan20 -o vlan10  -j DROP
 iptables -A FORWARD -i mgmt   -j ACCEPT
 # LAN/DMZ out to the router; replies come back via conntrack
