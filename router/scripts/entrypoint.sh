@@ -49,6 +49,7 @@ log "Default route: 0.0.0.0/0 via 10.10.30.1 (transit)"
 
 # ── 6. FRR – OSPFv3 ──────────────────────────────────────────
 log "Starting FRR (OSPFv3, router-id 1.1.1.1)..."
+mkdir -p /var/log/frr && chown frr:frr /var/log/frr 2>/dev/null || true
 /usr/lib/frr/frrinit.sh start
 sleep 3
 
@@ -65,4 +66,4 @@ log "=== rt01 routes ==="
 ip route show
 log "=== rt01 ready ==="
 
-tail -f /var/log/frr/frr.log 2>/dev/null || sleep infinity
+tail -F /var/log/frr/frr.log 2>/dev/null || sleep infinity
